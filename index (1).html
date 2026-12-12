@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Notes</title>
+<meta name="claude:search" content="A private notes app like Google Keep. Write, edit, pin, colour and search notes. Notes are saved only on your own phone and work offline.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f7f9;--fg:#1f2328;--muted:#6b7280;--card:#ffffff;--line:#d9dde3;--accent:#2563eb;
+--c-red:#fad2cf;--c-yellow:#fff1a8;--c-green:#cdeccf;--c-blue:#cfe3fb;--c-purple:#e3d5f7;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8eaed;--muted:#9aa0a6;--card:#202327;--line:#3a3f45;--accent:#7aa7ff;
+--c-red:#5c2b29;--c-yellow:#5c4b1a;--c-green:#264d2b;--c-blue:#1f3f63;--c-purple:#41305f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8eaed;--muted:#9aa0a6;--card:#202327;--line:#3a3f45;--accent:#7aa7ff;
+--c-red:#5c2b29;--c-yellow:#5c4b1a;--c-green:#264d2b;--c-blue:#1f3f63;--c-purple:#41305f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:12px;z-index:5}
+#q{width:100%;padding:12px 16px;border-radius:24px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:16px}
+main{padding:4px 12px 96px;max-width:900px;margin:0 auto}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 4px 8px}
+.grid{columns:2 150px;column-gap:10px}
+.card{break-inside:avoid;margin:0 0 10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;overflow-wrap:anywhere}
+.card b{display:block;margin-bottom:6px}
+.card p{margin:0;white-space:pre-wrap;color:var(--fg);font-size:14px;max-height:200px;overflow:hidden}
+[data-c="red"]{background:var(--c-red)}[data-c="yellow"]{background:var(--c-yellow)}[data-c="green"]{background:var(--c-green)}
+[data-c="blue"]{background:var(--c-blue)}[data-c="purple"]{background:var(--c-purple)}
+#empty{text-align:center;color:var(--muted);margin-top:60px}
+#add{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:32px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20}
+#ov.on{display:block}
+#sheet{position:absolute;left:0;right:0;bottom:0;top:0;background:var(--card);padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;max-width:900px;margin:0 auto}
+#t{border:0;outline:0;background:transparent;color:var(--fg);font-size:20px;font-weight:600;padding:8px 0;width:100%}
+#b{flex:1;border:0;outline:0;background:transparent;color:var(--fg);font-size:16px;resize:none;width:100%;padding:8px 0;font-family:inherit}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--line)}
+.dot{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);padding:0}
+.dot.sel{border-color:var(--accent);border-width:3px}
+.btn{border:1px solid var(--line);background:transparent;color:var(--fg);padding:8px 12px;border-radius:8px;font-size:14px}
+.btn.on{border-color:var(--accent);color:var(--accent)}
+.sp{flex:1}
+#ok{background:var(--accent);color:#fff;border-color:var(--accent)}
+#dl{color:#d93025}
+</style>
+</head>
+<body>
+<header><input id="q" type="search" placeholder="Search your notes" autocomplete="off"></header>
+<main><div id="list"></div><div id="empty" hidden>No notes yet.<br>Tap + to write one.</div></main>
+<button id="add" aria-label="New note">+</button>
+<div id="ov"><div id="sheet" data-c="">
+  <input id="t" placeholder="Title" autocomplete="off">
+  <textarea id="b" placeholder="Write your note"></textarea>
+  <div class="bar" id="cols"></div>
+  <div class="bar"><button class="btn" id="pin">Pin</button><button class="btn" id="dl">Delete</button><span class="sp"></span><button class="btn" id="ok">Done</button></div>
+</div></div>
+<script>
+(function(){
+var KEY="notes_v1",notes=[],cur=null;
+var COLORS=["","red","yellow","green","blue","purple"];
+function load(){try{var r=localStorage.getItem(KEY);notes=r?JSON.parse(r):[];if(!Array.isArray(notes))notes=[];}catch(e){notes=[];}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(notes));}catch(e){}}
+var $=function(i){return document.getElementById(i)};
+function card(n){
+  var d=document.createElement("div");d.className="card";d.dataset.c=n.color||"";
+  if(n.title){var b=document.createElement("b");b.textContent=n.title;d.appendChild(b);}
+  if(n.body){var p=document.createElement("p");p.textContent=n.body;d.appendChild(p);}
+  d.onclick=function(){openEd(n);};return d;
+}
+function section(label,arr,root){
+  if(!arr.length)return;
+  if(label){var h=document.createElement("h2");h.textContent=label;root.appendChild(h);}
+  var g=document.createElement("div");g.className="grid";
+  arr.forEach(function(n){g.appendChild(card(n));});root.appendChild(g);
+}
+function render(){
+  var q=$("q").value.trim().toLowerCase(),root=$("list");root.textContent="";
+  var f=notes.filter(function(n){return !q||(n.title+" "+n.body).toLowerCase().indexOf(q)>-1;});
+  f.sort(function(a,b){return b.updated-a.updated;});
+  var pins=f.filter(function(n){return n.pinned;}),oth=f.filter(function(n){return !n.pinned;});
+  section(pins.length?"Pinned":"",pins,root);
+  section(pins.length&&oth.length?"Others":"",oth,root);
+  $("empty").hidden=notes.length>0;
+  $("empty").innerHTML=notes.length?"":"No notes yet.<br>Tap + to write one.";
+  if(notes.length&&!f.length){root.textContent="No matching notes.";root.style.cssText="text-align:center;color:var(--muted);margin-top:40px";}else{root.style.cssText="";}
+}
+function paintEd(){
+  $("sheet").dataset.c=cur.color||"";
+  $("pin").className="btn"+(cur.pinned?" on":"");$("pin").textContent=cur.pinned?"Pinned":"Pin";
+  Array.prototype.forEach.call($("cols").children,function(d,i){d.className="dot"+(COLORS[i]===(cur.color||"")?" sel":"");});
+}
+function openEd(n){
+  cur=n||{id:Date.now()+"-"+Math.floor(Math.random()*1e6),title:"",body:"",color:"",pinned:false,updated:Date.now(),isNew:true};
+  $("t").value=cur.title;$("b").value=cur.body;paintEd();$("ov").className="on";
+  if(cur.isNew)$("b").focus();
+}
+function closeEd(keep){
+  if(!cur)return;
+  var t=$("t").value.trim(),b=$("b").value;
+  var i=notes.findIndex(function(n){return n.id===cur.id;});
+  if(keep&&(t||b.trim())){
+    var changed=i<0||notes[i].title!==t||notes[i].body!==b||notes[i].color!==cur.color||notes[i].pinned!==cur.pinned;
+    var o={id:cur.id,title:t,body:b,color:cur.color,pinned:cur.pinned,updated:changed?Date.now():notes[i].updated};
+    if(i<0)notes.push(o);else notes[i]=o;
+  }else if(i>-1&&!keep){notes.splice(i,1);}
+  else if(i>-1&&keep&&!(t||b.trim())){notes.splice(i,1);}
+  save();cur=null;$("ov").className="";render();
+}
+COLORS.forEach(function(c){
+  var d=document.createElement("button");d.className="dot";d.setAttribute("aria-label",c||"no colour");
+  d.style.background=c?"var(--c-"+c+")":"var(--card)";
+  d.onclick=function(){cur.color=c;paintEd();};$("cols").appendChild(d);
+});
+$("pin").onclick=function(){cur.pinned=!cur.pinned;paintEd();};
+$("dl").onclick=function(){
+  if($("dl").dataset.sure){$("dl").dataset.sure="";$("dl").textContent="Delete";closeEd(false);}
+  else{$("dl").dataset.sure="1";$("dl").textContent="Tap again to delete";setTimeout(function(){$("dl").dataset.sure="";$("dl").textContent="Delete";},3000);}
+};
+$("ok").onclick=function(){closeEd(true);};
+$("add").onclick=function(){openEd(null);};
+$("q").oninput=render;
+load();render();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
+})();
+</script>
+</body>
+</html>
